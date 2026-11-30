@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1a120b">
+    <title>Le jeu dont vous êtes le héros</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body class="accueil">
+    <!-- Lucioles, braises… dessinées par js/effets.js -->
+    <canvas id="particules" class="particules" aria-hidden="true"></canvas>
+
+    <header class="site-header">
+        <div class="flex justify-center align-center header-inner">
+            <img src="img/opt/logo_.jpg" alt="Logo Choose Your Own Adventure" class="logo">
+            <h1 class="site-title">Le jeu dont vous êtes le héros</h1>
+            <button type="button" class="bouton-son" id="bouton-son" aria-pressed="true" aria-label="Son">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="haut-parleur" d="M4 9h4l5-4v14l-5-4H4z"/>
+                    <path class="ondes" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>
+                    <path class="muet" d="M16 9l6 6M22 9l-6 6"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <main class="game">
+        <section class="scene">
+            <div class="flex justify-center align-center scene-frame">
+                <!-- La fenêtre découpe l'image qui se déplace lentement (effet caméra) -->
+                <div class="scene-fenetre">
+                    <img src="img/opt/foret.jpg" alt="La forêt de Brumenoire" id="scene-image">
+                    <!-- Brume, feu, rayons de lumière… selon le lieu (style.css) -->
+                    <div class="scene-meteo" aria-hidden="true"></div>
+                </div>
+
+                <!-- Écran titre, visible uniquement sur l'accueil -->
+                <div class="ecran-titre" aria-hidden="true">
+                    <p class="ecran-titre-sur">Un livre dont vous êtes le héros</p>
+                    <p class="ecran-titre-nom">Les ombres<br>de Brumenoire</p>
+                    <p class="ecran-titre-appel">Cliquez pour commencer</p>
+                </div>
+
+                <!-- Nom du lieu, en bas de l'image -->
+                <p class="scene-legende" id="scene-legende" hidden></p>
+            </div>
+        </section>
+
+        <aside class="inventory-panel">
+            <!-- Points de vie -->
+            <div class="pv" id="pv" hidden>
+                <p class="panel-title">Points de vie <span id="pv-valeur">10 / 10</span></p>
+                <div class="pv-barre" role="progressbar" aria-label="Points de vie" aria-valuemin="0" aria-valuemax="10" aria-valuenow="10">
+                    <!-- Barre fantôme : montre un instant les PV qu'on vient de perdre -->
+                    <div class="pv-fantome" id="pv-fantome"></div>
+                    <div class="pv-remplissage" id="pv-remplissage"></div>
+                </div>
+            </div>
+
+            <div class="inventaire-bloc">
+                <p class="panel-title">Inventaire</p>
+                <div id="inventory"></div>
+            </div>
+
+            <!-- Carte des lieux (dessinée par script.js à partir de LIEUX et LIENS) -->
+            <div class="carte-bloc" id="carte-bloc" hidden>
+                <p class="panel-title">Carte de Brumenoire</p>
+                <svg id="carte" class="carte" viewBox="0 0 100 72" role="img" aria-label="Carte des lieux visités"></svg>
+            </div>
+
+            <button type="button" class="bouton-secondaire" id="bouton-recommencer" hidden>Recommencer</button>
+        </aside>
+
+        <section id="story">
+            <h2 id="story-title" class="story-title" tabindex="-1"></h2>
+            <!-- Texte de secours, remplacé par script.js dès le chargement -->
+            <div id="story-text">
+                <p>Bienvenue dans le jeu dont vous êtes le héros.</p>
+                <p>Pour commencer la partie, cliquez sur l'image.</p>
+            </div>
+            <p id="enigme" class="enigme" hidden></p>
+            <div id="evenements" class="evenements" aria-live="polite"></div>
+            <div id="choices"></div>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>© Le Jeu Dont Vous Êtes le Héros</p>
+    </footer>
+
+    <!-- Ordre important : les données, les règles, la sauvegarde,
+         les sons et les effets, puis l'affichage qui utilise tout le reste -->
+    <script src="js/histoire.js"></script>
+    <script src="js/moteur.js"></script>
+    <script src="js/sauvegarde.js"></script>
+    <script src="js/sons.js"></script>
+    <script src="js/effets.js"></script>
+    <script src="script.js"></script>
+</body>
+</html>

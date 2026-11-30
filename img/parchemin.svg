@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">
+  <!-- Parchemin scellé en pixel art (16 x 16) -->
+  <rect x="2" y="2" width="12" height="2" fill="#a5793f"/>
+  <rect x="3" y="4" width="10" height="9" fill="#f1e3c4"/>
+  <rect x="2" y="12" width="12" height="2" fill="#a5793f"/>
+  <rect x="5" y="5" width="6" height="1" fill="#6b4c2c"/>
+  <rect x="5" y="7" width="5" height="1" fill="#6b4c2c"/>
+  <rect x="5" y="9" width="4" height="1" fill="#6b4c2c"/>
+  <rect x="9" y="9" width="3" height="3" fill="#1c1c1c"/>
+  <rect x="10" y="10" width="1" height="1" fill="#8b1e1e"/>
+</svg>

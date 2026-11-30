@@ -1,0 +1,1759 @@
+/* ==========================================================
+   STYLE.CSS — Apparence du jeu
+   ----------------------------------------------------------
+   Thème « grimoire » : parchemin, encre et dorures.
+
+   Sommaire :
+     1. Variables et ambiance de chaque lieu
+     2. Base (page, brume, particules)
+     3. En-tête
+     4. Mise en page
+     5. Scène : cadre, écran titre, caméra, atmosphère, effets
+     6. Inventaire et carte
+     7. Parchemin : texte, apparition, énigme, événements
+     8. Dé, choix, points de vie, combat, écran de fin
+     9. Pied de page
+    10. Tablette, mobile, accessibilité
+   ========================================================== */
+
+@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=EB+Garamond:ital,wght@0,400;0,600;1,400&display=swap');
+
+/* ---------- 1. Variables ---------- */
+:root {
+    --bois-fonce: #1a120b;
+    --bois: #2e1f13;
+    --parchemin: #f1e3c4;
+    --parchemin-fonce: #e0c89a;
+    --encre: #3b2a1a;
+    --rouge: #8b1e1e;
+    --or: #b8893b;
+    --or-clair: #e2c27a;
+    --rayon: 6px;
+    --cadre: 10px; /* épaisseur du cadre doré autour de l'image */
+}
+
+/* Couleur d'ambiance du lieu : déclarée comme vraie couleur
+   pour que le navigateur puisse l'animer d'un lieu à l'autre */
+@property --ambiance {
+    syntax: '<color>';
+    inherits: true;
+    initial-value: #3d2a1a;
+}
+
+/* L'attribut HTML « hidden » doit toujours l'emporter sur les display: flex/grid */
+[hidden] { display: none !important; }
+
+/* ---------- Ambiance de chaque lieu ----------
+   --ambiance  : lueur colorée du fond de page
+   --particule : couleur des lucioles (r, g, b), lue par js/effets.js */
+body                       { --particule: 226, 194, 122; }
+body[data-lieu="foret"]    { --ambiance: #2c4a26; --particule: 190, 255, 120; }
+body[data-lieu="grotte"]   { --ambiance: #1d2a3d; --particule: 120, 180, 255; }
+body[data-lieu="ogre"]     { --ambiance: #5a2012; --particule: 255, 120, 40; }
+body[data-lieu="tour"]     { --ambiance: #3a3552; --particule: 200, 180, 255; }
+body[data-lieu="magicien"] { --ambiance: #43296b; --particule: 210, 140, 255; }
+body[data-lieu="prairie"]  { --ambiance: #1d4044; --particule: 140, 240, 230; }
+body[data-lieu="batisse"]  { --ambiance: #523717; --particule: 255, 190, 110; }
+body.est-mort              { --ambiance: #6a0f0f; --particule: 255, 60, 40; }
+body.est-victorieux        { --ambiance: #6b5420; --particule: 255, 215, 120; }
+
+/* ---------- 2. Base ---------- */
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    font-family: 'EB Garamond', Georgia, serif;
+    color: var(--parchemin);
+    background:
+        radial-gradient(ellipse at top, var(--ambiance) 0%, transparent 65%),
+        radial-gradient(ellipse at bottom, #24170d 0%, transparent 70%),
+        var(--bois-fonce);
+    transition: --ambiance 1.5s ease;
+}
+
+/* Brume qui dérive lentement derrière la page */
+body::after {
+    content: '';
+    position: fixed;
+    inset: -10%;
+    z-index: -1;
+    pointer-events: none;
+    background:
+        radial-gradient(ellipse 45% 25% at 20% 35%, rgba(241, 227, 196, 0.06), transparent 70%),
+        radial-gradient(ellipse 40% 20% at 80% 75%, rgba(241, 227, 196, 0.05), transparent 70%),
+        radial-gradient(ellipse 30% 18% at 60% 15%, rgba(241, 227, 196, 0.04), transparent 70%);
+    animation: brume 30s ease-in-out infinite alternate;
+}
+
+@keyframes brume {
+    from { transform: translate(-4%, 0); }
+    to { transform: translate(4%, 2%); }
+}
+
+/* Lucioles et étincelles (canvas de js/effets.js) */
+.particules {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: -1;
+    pointer-events: none;
+}
+
+/* Étincelles et traînée du curseur : au-dessus de tout */
+.particules--avant {
+    z-index: 30;
+}
+
+/* Rotation continue (rayons de lumière) */
+@keyframes tourner {
+    to { transform: rotate(360deg); }
+}
+
+/* Mort : les bords de l'écran rougissent */
+body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    background: radial-gradient(ellipse at center, transparent 55%, rgba(120, 0, 0, 0.55) 100%);
+    transition: opacity 1.2s;
+}
+
+body.est-mort::before {
+    opacity: 1;
+}
+
+/* Classes utilitaires du squelette du TP (utilisées dans index.html) */
+.flex { display: flex; }
+.justify-center { justify-content: center; }
+.align-center { align-items: center; }
+
+/* ---------- 3. En-tête ---------- */
+.site-header {
+    position: relative;
+    padding: 1.5rem 1rem;
+    border-bottom: 1px solid rgba(184, 137, 59, 0.3);
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.35), transparent);
+}
+
+.header-inner {
+    gap: 1rem;
+    flex-wrap: wrap;
+}
+
+/* Le logo est noir sur blanc : on l'inverse et on le teinte en or,
+   puis le mode « screen » fait disparaître le fond devenu noir */
+.logo {
+    height: 76px;
+    width: 76px;
+    object-fit: cover;
+    filter: invert(1) sepia(1) saturate(2.2) brightness(0.95);
+    mix-blend-mode: screen;
+    /* L'image a beaucoup de marge blanche : on garde le centre et on l'agrandit */
+    clip-path: inset(18%);
+    transform: scale(1.56);
+    transition: transform 0.4s;
+}
+
+.logo:hover {
+    transform: scale(1.56) rotate(-4deg) scale(1.05);
+}
+
+/* Bouton son, en haut à droite */
+.bouton-son {
+    position: absolute;
+    top: 50%;
+    right: 1.25rem;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    color: var(--or-clair);
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(184, 137, 59, 0.5);
+    border-radius: 50%;
+    cursor: pointer;
+    transition: background 0.25s, color 0.25s;
+}
+
+.bouton-son:hover,
+.bouton-son:focus-visible {
+    color: var(--bois-fonce);
+    background: var(--or-clair);
+}
+
+.bouton-son svg {
+    width: 22px;
+    height: 22px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.bouton-son .haut-parleur { fill: currentColor; }
+.bouton-son[aria-pressed="true"] .muet,
+.bouton-son[aria-pressed="false"] .ondes { display: none; }
+
+.site-title {
+    margin: 0;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(1.3rem, 3vw, 2rem);
+    letter-spacing: 0.08em;
+    color: var(--or-clair);
+    text-align: center;
+    /* Lettres dorées en dégradé */
+    background: linear-gradient(180deg, #f8e7b4 0%, var(--or-clair) 45%, var(--or) 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.7));
+}
+
+/* ---------- 4. Mise en page du jeu ----------
+   Une colonne sur mobile ; deux colonnes à partir de 900px
+   (scène et inventaire à gauche, parchemin à droite). */
+.game {
+    flex: 1;
+    width: min(1200px, 100% - 2rem);
+    margin: 2rem auto;
+    display: grid;
+    align-content: start; /* évite que les lignes s'étirent sur les écrans hauts */
+    gap: 1.5rem;
+    grid-template-areas:
+        "scene"
+        "inventaire"
+        "histoire";
+}
+
+@media (min-width: 900px) {
+    .game {
+        grid-template-columns: 1.3fr 1fr;
+        grid-template-rows: auto 1fr;
+        grid-template-areas:
+            "scene      histoire"
+            "inventaire histoire";
+        align-items: start;
+    }
+}
+
+.scene { grid-area: scene; }
+.inventory-panel { grid-area: inventaire; align-self: start; }
+#story { grid-area: histoire; }
+
+/* ---------- 5. Scène : cadre doré autour de l'image ---------- */
+.scene-frame {
+    position: relative;
+    overflow: hidden;
+    padding: var(--cadre);
+    background: linear-gradient(145deg, var(--or-clair), var(--or) 40%, #6e4f1f);
+    border-radius: var(--rayon);
+    box-shadow:
+        0 20px 40px rgba(0, 0, 0, 0.6),
+        0 0 60px color-mix(in srgb, var(--ambiance) 60%, transparent);
+    transition: background 0.8s;
+}
+
+/* Vignette sombre sur les bords de l'image + calque pour les flashs */
+.scene-frame::after {
+    content: '';
+    position: absolute;
+    inset: var(--cadre);
+    border-radius: 3px;
+    pointer-events: none;
+    box-shadow: inset 0 0 70px rgba(0, 0, 0, 0.6);
+}
+
+/* ---------- 5. Scène : écran titre (accueil) ---------- */
+.ecran-titre {
+    position: absolute;
+    inset: var(--cadre);
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    padding: 1rem;
+    text-align: center;
+    pointer-events: none; /* le clic passe à l'image en dessous */
+    border-radius: 3px;
+    background: radial-gradient(ellipse at center, rgba(10, 6, 3, 0.55), rgba(10, 6, 3, 0.15) 70%);
+}
+
+body.accueil .ecran-titre { display: flex; }
+
+/* Rayons dorés qui tournent lentement derrière le titre */
+.ecran-titre::before {
+    content: '';
+    position: absolute;
+    inset: -60%;
+    z-index: -1;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 220, 150, 0.09) 0deg 4deg, transparent 4deg 14deg);
+    -webkit-mask-image: radial-gradient(circle, #000 5%, transparent 45%);
+    mask-image: radial-gradient(circle, #000 5%, transparent 45%);
+    animation: tourner 80s linear infinite;
+}
+
+.ecran-titre p { margin: 0; }
+
+.ecran-titre-sur {
+    font-style: italic;
+    font-size: clamp(0.85rem, 2vw, 1.1rem);
+    letter-spacing: 0.08em;
+    color: rgba(241, 227, 196, 0.85);
+    animation: monter 1s ease-out 0.2s backwards;
+}
+
+.ecran-titre-nom {
+    font-family: 'Cinzel', serif;
+    font-weight: 700;
+    font-size: clamp(1.8rem, 6vw, 3.4rem);
+    line-height: 1.05;
+    letter-spacing: 0.05em;
+    /* Or poli : un reflet de lumière glisse en continu sur les lettres */
+    background: linear-gradient(105deg,
+        var(--or) 0%, var(--or-clair) 20%, #fff6d6 25%, var(--or-clair) 30%, var(--or) 50%,
+        var(--or-clair) 70%, #fff6d6 75%, var(--or-clair) 80%, var(--or) 100%);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+    filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.9)) drop-shadow(0 0 22px rgba(226, 194, 122, 0.35));
+    animation:
+        titre-reveal 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) 0.4s backwards,
+        reflet-titre 7s linear infinite;
+}
+
+@keyframes titre-reveal {
+    from { opacity: 0; letter-spacing: 0.4em; filter: blur(10px) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.9)); }
+}
+
+@keyframes reflet-titre {
+    to { background-position: -200% 0; }
+}
+
+.ecran-titre-appel {
+    margin-top: 1rem !important;
+    padding: 0.45rem 1.2rem;
+    font-family: 'Cinzel', serif;
+    font-size: clamp(0.75rem, 1.8vw, 0.95rem);
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--parchemin);
+    border-top: 1px solid rgba(226, 194, 122, 0.6);
+    border-bottom: 1px solid rgba(226, 194, 122, 0.6);
+    animation: monter 1s ease-out 0.9s backwards, clignote 2.4s ease-in-out 2s infinite;
+}
+
+@keyframes clignote {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.45; }
+}
+
+/* Sur l'écran titre, l'image est cliquable */
+body.accueil #scene-image {
+    cursor: pointer;
+}
+
+/* ---------- 5. Scène : effet caméra et ouverture en iris ----------
+   La fenêtre découpe l'image, qui peut ainsi zoomer et glisser
+   sans recouvrir le cadre doré. */
+.scene-fenetre {
+    position: relative;
+    width: 100%;
+    overflow: hidden;
+    border-radius: 3px;
+    background: #000;
+}
+
+/* Rayon du masque circulaire : animable car déclaré comme vraie longueur */
+@property --iris {
+    syntax: '<percentage>';
+    inherits: false;
+    initial-value: 150%;
+}
+
+/* Nouvelle scène : l'image s'ouvre depuis le centre comme un œil qui s'éveille
+   (flou → net), puis la caméra dérive lentement (effet « Ken Burns ») */
+.scene-frame.changement #scene-image {
+    animation:
+        iris 1.6s cubic-bezier(0.25, 0.8, 0.25, 1),
+        camera 28s ease-in-out infinite alternate;
+}
+
+@keyframes iris {
+    from { --iris: 0%; filter: blur(12px) brightness(0.3) saturate(0.5); }
+    60%  { filter: blur(0) brightness(1.08) saturate(1.05); }
+    to   { --iris: 150%; filter: none; }
+}
+
+@keyframes camera {
+    from { transform: scale(1.04) translate(0, 0); }
+    to   { transform: scale(1.14) translate(var(--kb-x, 2%), var(--kb-y, -1%)); }
+}
+
+/* ---------- 5. Scène : atmosphère de chaque lieu ----------
+   Deux calques (::before et ::after) posés sur l'image : brume, feu,
+   lumière de torche, rayons… choisis selon body[data-lieu]. */
+.scene-meteo,
+.scene-meteo::before,
+.scene-meteo::after {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+}
+
+.scene-meteo::before,
+.scene-meteo::after {
+    content: '';
+    opacity: 0;
+    transition: opacity 2s;
+}
+
+/* Brume qui glisse au ras du sol (forêt, clairière, écran titre).
+   Le motif se répète tous les 50 % : la boucle est invisible. */
+body:is(.accueil, [data-lieu="foret"], [data-lieu="prairie"]) .scene-meteo::before,
+body:is(.accueil, [data-lieu="foret"], [data-lieu="prairie"]) .scene-meteo::after {
+    opacity: 1;
+    inset: 0 -100% 0 0;
+    background:
+        radial-gradient(ellipse 30% 22% at 20% 85%, rgba(215, 225, 240, 0.28), transparent 70%),
+        radial-gradient(ellipse 35% 18% at 55% 95%, rgba(215, 225, 240, 0.22), transparent 70%),
+        radial-gradient(ellipse 28% 25% at 85% 80%, rgba(215, 225, 240, 0.25), transparent 70%),
+        radial-gradient(ellipse 25% 15% at 40% 60%, rgba(215, 225, 240, 0.1), transparent 70%);
+    background-size: 50% 100%;
+    animation: brouillard 70s linear infinite;
+}
+
+body:is(.accueil, [data-lieu="foret"], [data-lieu="prairie"]) .scene-meteo::after {
+    opacity: 0.7;
+    top: -15%;
+    background-position: 30% 0;
+    animation-duration: 45s;
+    animation-direction: reverse;
+}
+
+/* La brume du lac est plus froide, teintée de bleu-vert */
+body[data-lieu="prairie"] .scene-meteo::before {
+    filter: sepia(1) hue-rotate(140deg) saturate(1.5);
+}
+
+@keyframes brouillard {
+    to { transform: translateX(-50%); }
+}
+
+/* Repaire de l'ogre : lueur du feu qui vacille par en dessous */
+body[data-lieu="ogre"] .scene-meteo::before {
+    opacity: 1;
+    background: radial-gradient(ellipse 85% 65% at 50% 105%, rgba(255, 120, 30, 0.45), transparent 70%);
+    mix-blend-mode: screen;
+    animation: flamme 1.7s linear infinite;
+}
+
+body[data-lieu="ogre"] .scene-meteo::after {
+    opacity: 1;
+    background: radial-gradient(ellipse 60% 50% at 30% 100%, rgba(255, 60, 20, 0.3), transparent 70%);
+    mix-blend-mode: screen;
+    animation: flamme 2.9s linear infinite reverse;
+}
+
+@keyframes flamme {
+    0%   { opacity: 0.7; }
+    10%  { opacity: 1; }
+    22%  { opacity: 0.6; }
+    35%  { opacity: 0.9; }
+    48%  { opacity: 0.55; }
+    60%  { opacity: 1; }
+    75%  { opacity: 0.7; }
+    88%  { opacity: 0.95; }
+    100% { opacity: 0.7; }
+}
+
+/* Caverne : halo de l'orbe au centre, ténèbres qui pressent sur les bords */
+body[data-lieu="grotte"] .scene-meteo::before {
+    opacity: 1;
+    background: radial-gradient(circle at 50% 55%, rgba(255, 245, 210, 0.16), transparent 35%, rgba(0, 0, 0, 0.55) 80%);
+    animation: torche 4s ease-in-out infinite alternate;
+}
+
+@keyframes torche {
+    from { transform: scale(1); opacity: 0.85; }
+    to   { transform: scale(1.08); opacity: 1; }
+}
+
+/* Tour et bâtisse : rais de lumière poussiéreux qui passent par les fentes */
+body:is([data-lieu="tour"], [data-lieu="batisse"]) .scene-meteo::before {
+    opacity: 1;
+    inset: -25%;
+    background: repeating-linear-gradient(112deg,
+        transparent 0 9%, rgba(255, 240, 200, 0.1) 11% 14%, transparent 17% 28%);
+    mix-blend-mode: screen;
+    animation: rais 10s ease-in-out infinite alternate;
+}
+
+@keyframes rais {
+    from { transform: translateX(-5%); opacity: 0.4; }
+    to   { transform: translateX(5%); opacity: 1; }
+}
+
+/* Sommet du magicien : rayons violets qui tournent, aura qui pulse */
+body[data-lieu="magicien"] .scene-meteo::before {
+    opacity: 1;
+    inset: -60%;
+    background: repeating-conic-gradient(from 0deg, rgba(200, 150, 255, 0.13) 0deg 6deg, transparent 6deg 18deg);
+    -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 50%);
+    mask-image: radial-gradient(circle, #000 0%, transparent 50%);
+    mix-blend-mode: screen;
+    animation: tourner 45s linear infinite;
+}
+
+body[data-lieu="magicien"] .scene-meteo::after {
+    opacity: 1;
+    background: radial-gradient(ellipse at 50% 40%, rgba(180, 120, 255, 0.3), transparent 60%);
+    mix-blend-mode: screen;
+    animation: aura 3s ease-in-out infinite alternate;
+}
+
+@keyframes aura {
+    from { opacity: 0.4; }
+    to   { opacity: 1; }
+}
+
+/* Victoire : gloire de rayons dorés (écrit après les lieux : il l'emporte) */
+body.est-victorieux .scene-meteo::before {
+    opacity: 1;
+    inset: -60%;
+    filter: none;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 215, 120, 0.2) 0deg 5deg, transparent 5deg 15deg);
+    -webkit-mask-image: radial-gradient(circle, #000 5%, transparent 50%);
+    mask-image: radial-gradient(circle, #000 5%, transparent 50%);
+    mix-blend-mode: screen;
+    animation: tourner 30s linear infinite;
+}
+
+body.est-victorieux .scene-meteo::after {
+    opacity: 1;
+    inset: 0;
+    background: radial-gradient(ellipse at 50% 45%, rgba(255, 220, 140, 0.35), transparent 60%);
+    mix-blend-mode: screen;
+    animation: aura 2.5s ease-in-out infinite alternate;
+}
+
+/* Mort : deux bandes noires de cinéma se referment sur l'image */
+body.est-mort .scene-meteo::before,
+body.est-mort .scene-meteo::after {
+    opacity: 1;
+    inset: auto 0;
+    height: 13%;
+    filter: none;
+    background: #000;
+    mix-blend-mode: normal;
+    -webkit-mask-image: none;
+    mask-image: none;
+    animation: bande-haut 1.8s cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+
+body.est-mort .scene-meteo::before { top: 0; }
+body.est-mort .scene-meteo::after { bottom: 0; animation-name: bande-bas; }
+
+@keyframes bande-haut {
+    from { transform: translateY(-100%); }
+    to   { transform: translateY(0); }
+}
+
+@keyframes bande-bas {
+    from { transform: translateY(100%); }
+    to   { transform: translateY(0); }
+}
+
+/* ---------- 5. Scène : inclinaison 3D et reflet (souris uniquement, voir effets.js) ---------- */
+@media (hover: hover) and (pointer: fine) {
+    .scene-frame {
+        transform: perspective(1200px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+        transition: transform 0.5s ease-out, background 0.8s;
+    }
+
+    .scene-frame::before {
+        content: '';
+        position: absolute;
+        inset: var(--cadre);
+        z-index: 1;
+        border-radius: 3px;
+        pointer-events: none;
+        background: radial-gradient(circle at var(--mx, 50%) var(--my, 50%), rgba(255, 240, 210, 0.18), transparent 45%);
+        opacity: 0;
+        transition: opacity 0.5s;
+    }
+
+    .scene-frame:hover::before {
+        opacity: 1;
+    }
+}
+
+/* ---------- 5. Scène : chiffres qui jaillissent (−3, +3, Touché !) ---------- */
+.chiffre {
+    position: absolute;
+    top: 45%;
+    left: var(--x, 50%);
+    z-index: 3;
+    font-family: 'Cinzel', serif;
+    font-weight: 700;
+    font-size: clamp(2rem, 5vw, 3.2rem);
+    white-space: nowrap;
+    pointer-events: none;
+    -webkit-text-stroke: 2px rgba(0, 0, 0, 0.65);
+    paint-order: stroke fill;
+    text-shadow: 0 4px 14px rgba(0, 0, 0, 0.8);
+    transform: translate(-50%, -50%);
+    animation: chiffre 1.5s cubic-bezier(0.2, 0.8, 0.3, 1) forwards;
+}
+
+.chiffre--degats { color: #ff5a4a; }
+.chiffre--soin { color: #8dffa6; }
+.chiffre--coup {
+    color: #ffe08a;
+    font-size: clamp(1.6rem, 4vw, 2.6rem);
+}
+
+@keyframes chiffre {
+    0%   { opacity: 0; transform: translate(-50%, -10%) scale(0.3); }
+    14%  { opacity: 1; transform: translate(-50%, -50%) scale(1.3); }
+    28%  { transform: translate(-50%, -50%) scale(1); }
+    70%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(-50%, -170%) scale(0.9); }
+}
+
+/* ---------- 5. Scène : nom du lieu ---------- */
+.scene-legende {
+    position: absolute;
+    left: calc(var(--cadre) + 0.75rem);
+    bottom: calc(var(--cadre) + 0.75rem);
+    z-index: 1;
+    margin: 0;
+    padding: 0.3rem 0.9rem;
+    font-family: 'Cinzel', serif;
+    font-size: 0.95rem;
+    letter-spacing: 0.12em;
+    color: var(--or-clair);
+    background: rgba(10, 6, 3, 0.7);
+    border: 1px solid rgba(184, 137, 59, 0.6);
+    border-radius: 999px;
+    pointer-events: none;
+}
+
+.legende--entree {
+    animation: legende 0.9s ease-out;
+}
+
+@keyframes legende {
+    from { opacity: 0; transform: translateX(-14px); letter-spacing: 0.4em; }
+    to { opacity: 1; transform: translateX(0); letter-spacing: 0.12em; }
+}
+
+/* ---------- 5. Scène : annonce « Objet obtenu » ---------- */
+.trouvaille {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 1rem 1.75rem 0.9rem;
+    text-align: center;
+    pointer-events: none;
+    background: radial-gradient(ellipse at center, rgba(40, 26, 12, 0.95), rgba(20, 12, 5, 0.92));
+    border: 1px solid var(--or);
+    border-radius: var(--rayon);
+    box-shadow: 0 0 40px rgba(226, 194, 122, 0.45), 0 12px 30px rgba(0, 0, 0, 0.7);
+    transform: translate(-50%, -50%);
+    animation: trouvaille 2.8s ease-in-out forwards;
+}
+
+.trouvaille img {
+    width: 76px;
+    height: 76px;
+    object-fit: contain;
+    image-rendering: pixelated;
+    filter: drop-shadow(0 0 12px rgba(255, 220, 130, 0.8));
+}
+
+/* Rayons qui tournent derrière l'objet, comme un trésor qu'on découvre */
+.trouvaille::before {
+    content: '';
+    position: absolute;
+    top: 54px;
+    left: 50%;
+    z-index: -1;
+    width: 240px;
+    height: 240px;
+    margin: -120px 0 0 -120px;
+    background: repeating-conic-gradient(from 0deg, rgba(255, 215, 120, 0.4) 0deg 8deg, transparent 8deg 22deg);
+    -webkit-mask-image: radial-gradient(circle, #000 15%, transparent 65%);
+    mask-image: radial-gradient(circle, #000 15%, transparent 65%);
+    animation: tourner 6s linear infinite;
+}
+
+.trouvaille p { margin: 0; }
+
+.trouvaille-titre {
+    margin-top: 0.5rem !important;
+    font-family: 'Cinzel', serif;
+    font-size: 0.75rem;
+    letter-spacing: 0.25em;
+    text-transform: uppercase;
+    color: rgba(241, 227, 196, 0.7);
+}
+
+.trouvaille-nom {
+    font-family: 'Cinzel', serif;
+    font-size: 1.25rem;
+    font-weight: 700;
+    color: var(--or-clair);
+}
+
+@keyframes trouvaille {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.5); }
+    12%  { opacity: 1; transform: translate(-50%, -50%) scale(1.08); }
+    20%  { transform: translate(-50%, -50%) scale(1); }
+    80%  { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    100% { opacity: 0; transform: translate(-50%, -70%) scale(0.95); }
+}
+
+/* Dégâts : secousse + flash rouge */
+.scene-frame.flash-degats {
+    animation: secousse 0.45s;
+}
+.scene-frame.flash-degats::after {
+    animation: flash-rouge 0.7s ease-out;
+}
+
+/* Soin : flash vert doux */
+.scene-frame.flash-soin::after {
+    animation: flash-vert 0.9s ease-out;
+}
+
+/* Coup porté à l'ogre : éclat doré */
+.scene-frame.flash-coup::after {
+    animation: flash-or 0.6s ease-out;
+}
+
+@keyframes secousse {
+    0%, 100% { transform: translate(0, 0); }
+    20% { transform: translate(-6px, 2px); }
+    40% { transform: translate(5px, -2px); }
+    60% { transform: translate(-4px, 1px); }
+    80% { transform: translate(3px, 0); }
+}
+
+@keyframes flash-rouge {
+    from { background: rgba(200, 20, 20, 0.5); }
+    to { background: transparent; }
+}
+
+@keyframes flash-vert {
+    from { background: rgba(80, 200, 110, 0.4); }
+    to { background: transparent; }
+}
+
+@keyframes flash-or {
+    from { background: rgba(255, 220, 120, 0.5); }
+    to { background: transparent; }
+}
+
+/* Mort : cadre rouge sombre et image désaturée */
+body.est-mort .scene-frame {
+    background: linear-gradient(145deg, #8b1e1e, #4a0d0d 50%, #1e0505);
+}
+body.est-mort #scene-image:not(.assombrir) {
+    filter: grayscale(0.6) sepia(0.3);
+}
+
+/* Victoire : le cadre doré rayonne */
+body.est-victorieux .scene-frame {
+    animation: halo 2.5s ease-in-out infinite;
+}
+
+@keyframes halo {
+    0%, 100% { box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), 0 0 30px rgba(226, 194, 122, 0.35); }
+    50% { box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6), 0 0 70px rgba(226, 194, 122, 0.8); }
+}
+
+#scene-image {
+    display: block;
+    width: 100%;
+    aspect-ratio: 3 / 2;
+    object-fit: cover;
+    background: #000;
+    image-rendering: pixelated; /* le pixel art reste net quand la caméra zoome */
+    /* Cercle au bord flou dont le rayon (--iris) s'agrandit à chaque nouvelle scène */
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--iris) - 30%), transparent var(--iris));
+    mask-image: radial-gradient(circle at 50% 50%, #000 calc(var(--iris) - 30%), transparent var(--iris));
+}
+
+/* Images à ne pas recadrer (texte dedans) */
+#scene-image[src*="died"],
+#scene-image[src*="victoire"] {
+    object-fit: contain;
+    image-rendering: auto;
+}
+
+/* Classe utilisée par le JS : assombrissement de la clairière */
+#scene-image.assombrir {
+    animation: none;
+    filter: brightness(0);
+    transition: filter 10s;
+}
+
+/* ---------- 6. Inventaire ---------- */
+.inventory-panel {
+    padding: 1rem 1.25rem;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(184, 137, 59, 0.4);
+    border-radius: var(--rayon);
+}
+
+.panel-title {
+    margin: 0 0 0.75rem;
+    font-family: 'Cinzel', serif;
+    font-size: 1rem;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--or-clair);
+}
+
+#inventory {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    min-height: 64px;
+    align-items: center;
+}
+
+#inventory:empty::before {
+    content: "Votre besace est vide…";
+    font-style: italic;
+    color: rgba(241, 227, 196, 0.5);
+}
+
+/* Une case d'inventaire : vide (en pointillés) ou remplie */
+.case {
+    position: relative;
+    width: 64px;
+    height: 64px;
+    border: 1px dashed rgba(184, 137, 59, 0.35);
+    border-radius: var(--rayon);
+    background: rgba(0, 0, 0, 0.25);
+}
+
+.case--pleine {
+    border: 2px solid var(--or);
+    background: radial-gradient(circle at center, var(--parchemin), var(--parchemin-fonce));
+    box-shadow: inset 0 0 12px rgba(59, 42, 26, 0.35);
+    cursor: help;
+    outline: none;
+    transition: transform 0.25s, box-shadow 0.25s;
+}
+
+.case--pleine img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 6px;
+    object-fit: contain;
+    image-rendering: pixelated;
+}
+
+.case--pleine:hover,
+.case--pleine:focus-visible {
+    transform: translateY(-3px) scale(1.06);
+    box-shadow: inset 0 0 12px rgba(59, 42, 26, 0.35), 0 0 16px rgba(226, 194, 122, 0.6);
+}
+
+/* Objet qui vient d'arriver : il saute dans la case et brille */
+.case--nouvelle {
+    animation: apparition 0.6s ease-out, lueur 1.2s ease-in-out 0.6s 3;
+}
+
+@keyframes lueur {
+    0%, 100% { box-shadow: inset 0 0 12px rgba(59, 42, 26, 0.35); }
+    50% { box-shadow: inset 0 0 12px rgba(59, 42, 26, 0.35), 0 0 22px rgba(255, 220, 130, 0.9); }
+}
+
+/* Bulle d'information (nom + description de l'objet) */
+.case--pleine::after {
+    content: attr(data-info);
+    position: absolute;
+    bottom: calc(100% + 10px);
+    left: 50%;
+    z-index: 5;
+    width: max-content;
+    max-width: 220px;
+    padding: 0.5rem 0.7rem;
+    font-size: 0.9rem;
+    line-height: 1.35;
+    color: var(--parchemin);
+    background: rgba(20, 12, 5, 0.96);
+    border: 1px solid var(--or);
+    border-radius: var(--rayon);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 4px);
+    transition: opacity 0.2s, transform 0.2s;
+}
+
+.case--pleine:hover::after,
+.case--pleine:focus-visible::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+}
+
+/* Premières et dernières cases : la bulle s'aligne sur le bord pour ne pas sortir de l'écran */
+.case--pleine:nth-child(-n+2)::after { left: 0; transform: translate(0, 4px); }
+.case--pleine:nth-child(-n+2):hover::after,
+.case--pleine:nth-child(-n+2):focus-visible::after { transform: translate(0, 0); }
+.case--pleine:nth-child(n+4)::after { left: auto; right: 0; transform: translate(0, 4px); }
+.case--pleine:nth-child(n+4):hover::after,
+.case--pleine:nth-child(n+4):focus-visible::after { transform: translate(0, 0); }
+
+/* ---------- 6. Carte de Brumenoire ---------- */
+.carte-bloc {
+    margin-top: 1.25rem;
+}
+
+.carte {
+    display: block;
+    width: 100%;
+    max-width: 360px;
+    height: auto;
+    margin: 0 auto;
+    background: radial-gradient(ellipse at center, rgba(241, 227, 196, 0.08), transparent 75%);
+    border: 1px solid rgba(184, 137, 59, 0.3);
+    border-radius: var(--rayon);
+}
+
+.carte-lien {
+    stroke: rgba(226, 194, 122, 0.25);
+    stroke-width: 0.6;
+    stroke-dasharray: 1.5 1.5;
+}
+
+.carte-lien--vu {
+    stroke: var(--or);
+    stroke-dasharray: none;
+}
+
+.carte-lieu circle {
+    fill: #3a2a1a;
+    stroke: rgba(226, 194, 122, 0.4);
+    stroke-width: 0.6;
+}
+
+.carte-lieu text {
+    font-family: 'Cinzel', serif;
+    font-size: 3.6px;
+    text-anchor: middle;
+    fill: rgba(241, 227, 196, 0.35);
+}
+
+.carte-lieu--vu circle {
+    fill: var(--or);
+    stroke: var(--or-clair);
+}
+
+.carte-lieu--vu text {
+    fill: var(--parchemin);
+}
+
+.carte-lieu--actuel circle {
+    fill: #d64545;
+    stroke: #fff;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: pulsation 1.6s ease-in-out infinite;
+}
+
+.carte-lieu--actuel text {
+    fill: var(--or-clair);
+    font-weight: 700;
+}
+
+@keyframes pulsation {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.45); }
+}
+
+@keyframes apparition {
+    from { transform: scale(0.4); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+}
+
+/* ---------- 7. Le parchemin (texte de l'histoire) ---------- */
+#story {
+    position: relative;
+    padding: 2rem 2rem 1.5rem;
+    color: var(--encre);
+    /* Grain du papier (bruit SVG), bords brunis, dégradé de parchemin */
+    background:
+        url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.22  0 0 0 0 0.08  0.22 0 0 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
+        radial-gradient(ellipse at center, transparent 55%, rgba(120, 80, 30, 0.25) 100%),
+        linear-gradient(180deg, var(--parchemin), var(--parchemin-fonce));
+    border-radius: var(--rayon);
+    box-shadow:
+        0 0 0 1px #c9a96a,
+        0 0 0 6px var(--bois),
+        0 0 0 7px var(--or),
+        0 20px 40px rgba(0, 0, 0, 0.6);
+}
+
+/* Filet doré intérieur, comme sur la page d'un vieux livre */
+#story::before {
+    content: '';
+    position: absolute;
+    inset: 9px;
+    pointer-events: none;
+    border: 1px solid rgba(139, 98, 40, 0.35);
+    border-radius: 3px;
+}
+
+#story-text {
+    margin: 0 0 1.5rem;
+    font-size: 1.2rem;
+    line-height: 1.7;
+    text-align: justify;
+    hyphens: auto;
+}
+
+/* Lettrine sur la première lettre */
+#story-text::first-letter {
+    float: left;
+    font-family: 'Cinzel', serif;
+    font-size: 3.4rem;
+    line-height: 0.9;
+    padding: 0.2rem 0.5rem 0 0;
+    color: var(--rouge);
+}
+
+#story-text p {
+    margin: 0 0 0.9rem;
+}
+
+.story-title {
+    margin: 0 0 1rem;
+    font-family: 'Cinzel', serif;
+    font-size: 1.35rem;
+    color: var(--rouge);
+    outline: none;
+}
+
+/* Petit trait doré sous le titre */
+.story-title::after {
+    content: '';
+    display: block;
+    width: 90px;
+    height: 2px;
+    margin-top: 0.5rem;
+    background: linear-gradient(90deg, var(--or), transparent);
+}
+
+/* ---------- 7. Apparition d'un nouveau paragraphe ----------
+   1. un reflet de lumière balaie la page, comme une page qu'on tourne ;
+   2. le titre se resserre et se précise, son trait doré se trace ;
+   3. le texte s'écrit mot à mot à l'encre (span.mot, voir ecrireTexte) ;
+   4. l'énigme se grave, puis les choix se déroulent (délais posés par le JS).
+   « backwards » : avant son départ, chaque élément reste dans l'état « from ». */
+
+#story::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: var(--rayon);
+    pointer-events: none;
+    background: linear-gradient(100deg, transparent 35%, rgba(255, 250, 235, 0.6) 50%, transparent 65%);
+    background-size: 250% 100%;
+    background-repeat: no-repeat;
+    opacity: 0;
+}
+
+#story.apparition::after {
+    animation: balayage 1.3s ease-out;
+}
+
+@keyframes balayage {
+    from { background-position: 150% 0; opacity: 1; }
+    to   { background-position: -50% 0; opacity: 0; }
+}
+
+#story.apparition .story-title {
+    animation: titre-entree 1s cubic-bezier(0.2, 0.7, 0.2, 1) backwards;
+}
+
+#story.apparition .story-title::after {
+    animation: trait 0.9s ease-out 0.3s backwards;
+}
+
+@keyframes titre-entree {
+    from { opacity: 0; letter-spacing: 0.3em; filter: blur(6px); }
+    to   { opacity: 1; letter-spacing: 0; filter: blur(0); }
+}
+
+@keyframes trait {
+    from { width: 0; }
+}
+
+/* Chaque mot naît d'une tache d'encre floue qui se resserre */
+.mot {
+    animation: encre 0.9s ease-out backwards;
+}
+
+@keyframes encre {
+    from { color: transparent; text-shadow: 0 0 14px rgba(59, 42, 26, 0.9); }
+    45%  { color: transparent; text-shadow: 0 0 3px rgba(59, 42, 26, 0.85); }
+    to   { text-shadow: 0 0 0 rgba(59, 42, 26, 0); }
+}
+
+#story.apparition .enigme {
+    animation: gravure 1.2s ease-out backwards;
+}
+
+@keyframes gravure {
+    from { opacity: 0; letter-spacing: 0.25em; filter: blur(4px); border-color: transparent; }
+    60%  { text-shadow: 0 0 18px rgba(184, 137, 59, 0.9); }
+    to   { opacity: 1; letter-spacing: 0; filter: blur(0); }
+}
+
+/* Clic sur le parchemin : tout s'affiche immédiatement */
+#story.instant .mot,
+#story.instant .enigme,
+#story.instant .recap {
+    animation: none;
+}
+
+#story.instant #choices .choix {
+    animation-delay: 0s !important;
+}
+
+@keyframes monter {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+/* Énigme gravée */
+.enigme {
+    margin: 0 0 1.5rem;
+    padding: 1rem 1.25rem;
+    font-style: italic;
+    font-size: 1.15rem;
+    line-height: 1.6;
+    text-align: center;
+    white-space: pre-line; /* respecte les retours à la ligne des données */
+    border-top: 1px solid var(--or);
+    border-bottom: 1px solid var(--or);
+}
+
+/* Lignes d'événements (PV, objets, dé) */
+.evenements:not(:empty) {
+    margin-bottom: 1.25rem;
+}
+
+.evenement {
+    margin: 0 0 0.4rem;
+    font-weight: 600;
+    animation: monter 0.4s ease-out backwards;
+}
+
+/* Couleur selon le type (classe ajoutée par afficherEvenement dans script.js) */
+.evenement--degats,
+.evenement--echec { color: var(--rouge); }
+.evenement--soin,
+.evenement--reussite { color: #2f6b2f; }
+.evenement--objet { color: #7a5514; }
+.evenement--recit { font-weight: 400; font-style: italic; }
+
+/* ---------- 8. Le dé ---------- */
+/* Un dé d'ivoire : grille 3 × 3 de points (voir dessinerDe dans script.js) */
+.de {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    grid-template-rows: repeat(3, 1fr);
+    gap: 4px;
+    width: 64px;
+    height: 64px;
+    margin: 0.5rem auto 1rem;
+    padding: 9px;
+    background: linear-gradient(145deg, #fffaf0, #e8dcc2);
+    border: 1px solid #b9a27a;
+    border-radius: 14px;
+    box-shadow:
+        inset -3px -4px 6px rgba(120, 90, 50, 0.3),
+        inset 3px 3px 5px rgba(255, 255, 255, 0.9),
+        0 6px 12px rgba(0, 0, 0, 0.35);
+    transition: box-shadow 0.3s;
+}
+
+.point { border-radius: 50%; }
+
+.point--plein {
+    background: radial-gradient(circle at 35% 35%, #5a4430, var(--encre) 70%);
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.6);
+}
+
+.de--roule {
+    animation: rouler 0.35s linear infinite;
+}
+
+.de--pose {
+    animation: poser 0.4s ease-out;
+}
+
+.de--reussi {
+    box-shadow:
+        inset -3px -4px 6px rgba(120, 90, 50, 0.3),
+        inset 3px 3px 5px rgba(255, 255, 255, 0.9),
+        0 0 0 3px #2f6b2f,
+        0 0 22px rgba(47, 107, 47, 0.7);
+}
+
+.de--rate {
+    box-shadow:
+        inset -3px -4px 6px rgba(120, 90, 50, 0.3),
+        inset 3px 3px 5px rgba(255, 255, 255, 0.9),
+        0 0 0 3px var(--rouge),
+        0 0 22px rgba(139, 30, 30, 0.6);
+}
+
+@keyframes rouler {
+    0%   { transform: rotate(0) translateY(0); }
+    25%  { transform: rotate(-90deg) translateY(-14px); }
+    50%  { transform: rotate(-180deg) translateY(0); }
+    75%  { transform: rotate(-270deg) translateY(-14px); }
+    100% { transform: rotate(-360deg) translateY(0); }
+}
+
+@keyframes poser {
+    0% { transform: scale(1.4) rotate(-15deg); }
+    60% { transform: scale(0.92) rotate(3deg); }
+    100% { transform: scale(1) rotate(0); }
+}
+
+/* ---------- 8. Choix (boutons créés par le JS) ---------- */
+#choices {
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+    counter-reset: choix;
+}
+
+#choices .choix {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    margin: 0;
+    padding: 0.75rem 1rem;
+    font: inherit;
+    font-size: 1.1rem;
+    font-weight: 600;
+    text-align: left;
+    color: var(--rouge);
+    background: rgba(255, 255, 255, 0.35);
+    border: 0;
+    border-left: 4px solid var(--or);
+    border-radius: 0 var(--rayon) var(--rayon) 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+    position: relative;
+    overflow: hidden;
+    transition: background 0.25s, transform 0.25s, color 0.25s, box-shadow 0.25s;
+    /* Le choix se déroule de gauche à droite, comme un trait de pinceau */
+    animation: choix-entree 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+@keyframes choix-entree {
+    from { opacity: 0; transform: translateX(-16px); clip-path: inset(0 100% 0 0); }
+    to   { opacity: 1; transform: translateX(0); clip-path: inset(0 0 0 0); }
+}
+
+/* Reflet de lumière qui traverse le bouton */
+#choices .choix::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.35) 50%, transparent 65%);
+    transform: translateX(-120%);
+}
+
+/* Le bouton principal scintille de temps en temps pour attirer l'œil */
+#choices .choix--principal::after {
+    animation: reflet-bouton 4s ease-in-out 2s infinite;
+}
+
+@keyframes reflet-bouton {
+    0%, 65% { transform: translateX(-120%); }
+    100%    { transform: translateX(120%); }
+}
+
+#choices .choix::before {
+    counter-increment: choix;
+    content: counter(choix) ".";
+    font-family: 'Cinzel', serif;
+    color: var(--or);
+}
+
+.choix-texte { flex: 1; }
+
+.choix-badge {
+    flex-shrink: 0;
+    padding: 0.1rem 0.5rem;
+    font-size: 0.8rem;
+    font-family: 'Cinzel', serif;
+    color: var(--parchemin);
+    background: var(--encre);
+    border-radius: 999px;
+}
+
+.choix-badge--de { background: var(--rouge); }
+
+/* Survol uniquement sur les appareils qui ont une souris */
+@media (hover: hover) {
+    #choices .choix:hover:not(:disabled) {
+        color: var(--parchemin);
+        background: var(--rouge);
+        transform: translateX(6px);
+        box-shadow: -4px 0 18px rgba(139, 30, 30, 0.35);
+    }
+
+    #choices .choix:hover:not(:disabled)::after {
+        transform: translateX(120%);
+        transition: transform 0.7s ease;
+    }
+}
+
+/* Retour visuel au toucher (mobile, tablette) */
+#choices .choix:active:not(:disabled) {
+    color: var(--parchemin);
+    background: var(--rouge);
+}
+
+#choices .choix:focus-visible {
+    outline: 3px solid var(--encre);
+    outline-offset: 2px;
+}
+
+#choices .choix:disabled {
+    cursor: default;
+    opacity: 0.6;
+}
+
+/* Bouton principal (Commencer, Reprendre, Rejouer, Continuer…) */
+#choices .choix--principal {
+    justify-content: center;
+    font-family: 'Cinzel', serif;
+    letter-spacing: 0.06em;
+    color: var(--parchemin);
+    background: linear-gradient(180deg, #a52a2a, var(--rouge));
+    border-left: 0;
+    border-radius: var(--rayon);
+    box-shadow: 0 3px 0 #5a1010, 0 6px 14px rgba(0, 0, 0, 0.25);
+}
+
+#choices .choix--principal .choix-texte { flex: none; }
+#choices .choix--principal::before { color: var(--or-clair); }
+
+@media (hover: hover) {
+    #choices .choix--principal:hover:not(:disabled) {
+        background: linear-gradient(180deg, #b83434, #9b2323);
+        transform: translateY(-2px);
+        box-shadow: 0 5px 0 #5a1010, 0 10px 20px rgba(0, 0, 0, 0.3);
+    }
+}
+
+/* ---------- 8. Points de vie ---------- */
+.pv { margin-bottom: 1rem; }
+
+.pv-barre {
+    position: relative;
+    height: 14px;
+    overflow: hidden;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid var(--or);
+    border-radius: 999px;
+    box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.6);
+}
+
+/* Barre fantôme : reste un instant en place puis rattrape la vraie barre,
+   pour bien montrer les PV perdus (comme dans les jeux de combat) */
+.pv-fantome {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, #f3cf86, #fff0c4);
+    transform-origin: left;
+    transition: transform 0.9s ease-in-out 0.5s;
+}
+
+.pv-remplissage {
+    position: relative;
+    height: 100%;
+    overflow: hidden;
+    background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.35), transparent 55%),
+        linear-gradient(90deg, #8b1e1e, #d64545);
+    transform-origin: left;
+    transition: transform 0.6s ease-out;
+}
+
+/* Reflet qui parcourt la barre en continu */
+.pv-remplissage::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.5), transparent) no-repeat;
+    background-size: 35% 100%;
+    animation: brillance 3.2s linear infinite;
+}
+
+@keyframes brillance {
+    from { background-position: -60% 0; }
+    to   { background-position: 160% 0; }
+}
+
+.pv--faible #pv-valeur { color: #ff6b6b; }
+
+/* PV faibles : la barre bat comme un cœur */
+.pv--faible .pv-remplissage {
+    animation: battement 1.1s ease-in-out infinite;
+}
+
+.pv--choc .pv-barre {
+    animation: secousse 0.45s;
+}
+
+@keyframes battement {
+    0%, 100% { filter: brightness(1); }
+    50% { filter: brightness(1.6); }
+}
+
+.bouton-secondaire {
+    margin-top: 1rem;
+    padding: 0.4rem 0.9rem;
+    font: inherit;
+    color: var(--or-clair);
+    background: transparent;
+    border: 1px solid var(--or);
+    border-radius: var(--rayon);
+    cursor: pointer;
+}
+
+.bouton-secondaire:hover,
+.bouton-secondaire:focus-visible {
+    color: var(--bois-fonce);
+    background: var(--or-clair);
+}
+
+/* ---------- 8. Combat ---------- */
+.combat-compteur {
+    margin: 0 0 0.5rem;
+    font-family: 'Cinzel', serif;
+    font-weight: 700;
+}
+
+.combat-journal {
+    margin: 0;
+    padding-left: 1.25rem;
+}
+
+.combat-journal .touche { color: #2f6b2f; }
+.combat-journal .rate { color: var(--rouge); }
+
+/* ---------- 8. Écran de fin ---------- */
+.recap {
+    padding: 1.1rem 1.25rem;
+    background: rgba(255, 255, 255, 0.3);
+    border: 1px solid rgba(184, 137, 59, 0.5);
+    border-radius: var(--rayon);
+    animation: monter 0.6s ease-out backwards;
+}
+
+.recap--mort { border-color: rgba(139, 30, 30, 0.5); }
+.recap--mort .recap-fin { color: var(--rouge); }
+
+.recap--victoire,
+.recap--secrete {
+    border-color: var(--or);
+    box-shadow: 0 0 24px rgba(184, 137, 59, 0.35);
+}
+.recap--victoire .recap-fin,
+.recap--secrete .recap-fin { color: #7a5514; }
+
+.recap-fin {
+    margin: 0 0 0.25rem;
+    font-family: 'Cinzel', serif;
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.recap-nouvelle {
+    margin: 0 0 1rem;
+    color: #7a5514;
+    font-weight: 600;
+}
+
+.recap-stats {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 0.25rem 1rem;
+    margin: 0 0 1.25rem;
+}
+
+.recap-stats dt { font-weight: 600; }
+.recap-stats dd { margin: 0; }
+
+.galerie h3 {
+    margin: 0 0 0.5rem;
+    font-family: 'Cinzel', serif;
+    font-size: 1rem;
+}
+
+.galerie ol {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+    gap: 0.35rem 1rem;
+    margin: 0;
+    padding-left: 1.5rem;
+}
+
+.galerie-fin--inconnue { opacity: 0.5; }
+.galerie-fin--victoire,
+.galerie-fin--secrete { color: #2f6b2f; font-weight: 600; }
+.galerie-fin--actuelle { text-decoration: underline; }
+
+/* ---------- 9. Pied de page ---------- */
+.site-footer {
+    padding: 1.25rem;
+    text-align: center;
+    border-top: 1px solid rgba(184, 137, 59, 0.3);
+}
+
+.site-footer p {
+    margin: 0;
+    font-family: 'Cinzel', serif;
+    font-size: 0.85rem;
+    letter-spacing: 0.1em;
+    color: rgba(226, 194, 122, 0.7);
+}
+
+/* Place réservée au bouton son, des deux côtés pour garder le titre centré */
+@media (min-width: 600px) {
+    .site-header {
+        padding-left: 4.5rem;
+        padding-right: 4.5rem;
+    }
+}
+
+/* ==========================================================
+   10. TABLETTE (600px → 899px)
+   Une seule colonne, mais centrée et moins large pour garder
+   des lignes de texte agréables à lire.
+   ========================================================== */
+@media (min-width: 600px) and (max-width: 899px) {
+    .game {
+        width: min(760px, 100% - 3rem);
+        gap: 1.25rem;
+    }
+
+    /* Inventaire en bandeau : titre à gauche, objets à droite */
+    .inventaire-bloc {
+        display: flex;
+        align-items: center;
+        gap: 1.25rem;
+    }
+
+    .inventaire-bloc .panel-title {
+        margin: 0;
+    }
+
+    #inventory {
+        min-height: 72px;
+    }
+
+    #story {
+        padding: 1.75rem;
+    }
+}
+
+/* ==========================================================
+   MOBILE (moins de 600px)
+   ========================================================== */
+@media (max-width: 599px) {
+    /* En-tête plus compact */
+    .site-header {
+        padding: 0.9rem 0.75rem;
+    }
+
+    .header-inner {
+        gap: 0.6rem;
+        flex-wrap: nowrap;
+    }
+
+    .logo {
+        width: 48px;
+        height: 44px;
+    }
+
+    .site-title {
+        font-size: 1.05rem;
+        letter-spacing: 0.04em;
+        text-align: left;
+    }
+
+    /* Le bouton son rejoint la ligne du titre */
+    .bouton-son {
+        position: static;
+        flex-shrink: 0;
+        transform: none;
+        width: 40px;
+        height: 40px;
+    }
+
+    .scene-legende {
+        font-size: 0.75rem;
+        padding: 0.2rem 0.7rem;
+    }
+
+    .trouvaille {
+        padding: 0.7rem 1.1rem;
+    }
+
+    .trouvaille img {
+        width: 52px;
+        height: 52px;
+    }
+
+    .trouvaille-nom {
+        font-size: 1rem;
+    }
+
+    /* Moins de marges sur les côtés pour laisser la place au contenu */
+    .game {
+        width: calc(100% - 1.25rem);
+        margin: 1rem auto 1.5rem;
+        gap: 1rem;
+    }
+
+    :root {
+        --cadre: 6px;
+    }
+
+    /* Inventaire en bandeau compact */
+    .inventory-panel {
+        padding: 0.6rem 0.9rem;
+    }
+
+    .inventaire-bloc {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+
+    .panel-title {
+        font-size: 0.8rem;
+        letter-spacing: 0.1em;
+    }
+
+    .inventaire-bloc .panel-title {
+        margin: 0;
+    }
+
+    .de {
+        width: 56px;
+        height: 56px;
+        padding: 8px;
+    }
+
+    #inventory {
+        min-height: 46px;
+        gap: 0.4rem;
+    }
+
+    #inventory:empty::before {
+        font-size: 0.95rem;
+    }
+
+    .case {
+        width: 46px;
+        height: 46px;
+    }
+
+    .case--pleine img {
+        padding: 4px;
+    }
+
+    #story::before {
+        inset: 6px;
+    }
+
+    /* Le parchemin : moins de marge intérieure, texte aligné à gauche
+       (le justifié crée de grands trous sur un écran étroit) */
+    #story {
+        padding: 1.25rem 1.1rem;
+        box-shadow:
+            0 0 0 1px #c9a96a,
+            0 0 0 4px var(--bois),
+            0 0 0 5px var(--or),
+            0 12px 24px rgba(0, 0, 0, 0.6);
+    }
+
+    #story-text {
+        font-size: 1.08rem;
+        line-height: 1.6;
+        text-align: left;
+    }
+
+    #story-text::first-letter {
+        font-size: 2.7rem;
+    }
+
+    /* Choix : zones de toucher plus grandes (≥ 48px de haut) */
+    #choices .choix {
+        min-height: 48px;
+        padding: 0.7rem 0.9rem;
+        font-size: 1.05rem;
+        line-height: 1.3;
+    }
+
+    .site-footer {
+        padding: 1rem;
+    }
+
+    .site-footer p {
+        font-size: 0.75rem;
+    }
+}
+
+/* ---------- Accessibilité ----------
+   Si le joueur a demandé à son système de réduire les animations,
+   tout s'affiche directement dans son état final. */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
